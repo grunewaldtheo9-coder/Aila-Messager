@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aila Messager | Ultimate Edition</title>
+    
+    <!-- Bibliotecas de Design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-database-compat.js"></script>
+
+    <style>
+        [x-cloak] { display: none !important; }
+        .bg-aila-teal { background-color: #008080; }
+        .text-aila-teal { color: #008080; }
+        .border-aila-teal { border-color: #008080; }
+        
+        /* Efeito Glassmorphism */
+        .glass {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        /* Animações */
+        .msg-enter { animation: fadeInUp 0.3s ease-out forwards; }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Scrollbar Teal */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #008080; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans antialiased text-slate-800">
+
+<div x-data="ailaApp()" x-init="setup()" x-cloak class="h-screen flex flex-col overflow-hidden">
+    
+    <!-- TELA DE LOGIN / CADASTRO -->
+    <template x-if="!isLoggedIn">
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-aila-teal p-4 lg:p-0">
+            <div class="w-full max-w-[400px] bg-white rounded-[2.5rem] shadow-2xl p-8 lg:p-12 text-center transform transition-all">
+                <div class="mb-8">
+                    <div class="w-20 h-20 bg-aila-teal rounded-3xl mx-auto flex items-center justify-center shadow-xl mb-4 rotate-3">
+                        <span class="text-white text-4xl font-black">A</span>
+                    </div>
+                    <h1 class="text-4xl font-black text-slate-900 tracking-tight" x-text="authMode === 'login' ? 'Aila Login' : 'Criar Conta'"></h1>
+                    <p class="text-slate-400 mt-2 font-medium" x-text="authMode === 'login' ? 'Bem-vindo de volta!' : 'Junte-se a nós hoje.'"></p>
+                </div>
+
+                <div class="space-y-4">
+                    <input type="email" x-model="email" placeholder="E-mail" 
+                        class="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 focus:border-aila-teal outline-none transition-all font-medium">
+                    
+                    <input type="password" x-model="password" placeholder="Senha" 
+                        class="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 focus:border-aila-teal outline-none transition-all font-medium">
+                    
+                    <button @click="handleAuth" :disabled="loading"
+                        class="w-full bg-aila-teal text-white font-bold py-4 rounded-2xl hover:brightness-110 active:scale-95 transition-all shadow-lg shadow-teal-100 disabled:opacity-50">
+                        <span x-show="!loading" x-text="authMode === 'login' ? 'Entrar' : 'Cadastrar'"></span>
+                        <span x-show="loading">Processando...</span>
+                    </button>
+
+                    <button @click="authMode = (authMode === 'login' ? 'signup' : 'login')" class="text-sm font-bold text-aila-teal hover:underline mt-4 block mx-auto">
+                        <span x-text="authMode === 'login' ? 'Não tem conta? Registre-se' : 'Já tem conta? Faça login'"></span>
+                    </button>
+                </div>
+                
+                <p class="mt-8 text-[10px] text-slate-300 font-bold uppercase tracking-widest">Aila Messager Platinum</p>
+            </div>
+        </div>
+    </template>
+
+    <!-- APP PRINCIPAL -->
+    <template x-if="isLoggedIn">
+        <div class="flex flex-1 overflow-hidden">
+            
+            <!-- SIDEBAR -->
+            <aside class="w-80 md:w-96 bg-white border-r border-slate-200 flex flex-col z-10 shadow-lg">
+                <header class="p-6 bg-white sticky top-0">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-3xl font-black text-slate-900 tracking-tighter">Aila</h2>
+                        <button @click="logout" class="text-slate-300 hover:text-red-500 transition-colors">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                        </button>
+                    </div>
+
+                    <div class="relative">
+                        <input type="text" x-model="searchEmail" @keyup.enter="addContact"
+                            placeholder="Buscar amigo pelo e-mail..." 
+                            class="w-full bg-slate-100 border-none rounded-2xl py-3.5 px-4 text-sm outline-none focus:ring-2 ring-teal-500/20 transition-all">
+                        <button @click="addContact" class="absolute right-2 top-1.5 bg-aila-teal text-white w-8 h-8 rounded-xl font-bold flex items-center justify-center hover:scale-105 transition-all shadow-md">+</button>
+                    </div>
+                </header>
+
+                <div class="flex-1 overflow-y-auto px-2 space-y-1">
+                    <p class="px-4 text-[10px] font-black text-slate-300 uppercase tracking-widest mb-2">Minhas Conversas</p>
+                    <template x-for="contact in contacts" :key="contact.uid">
+                        <div @click="selectChat(contact)" 
+                            :class="activeChat?.uid === contact.uid ? 'bg-teal-50 border-r-4 border-aila-teal' : 'hover:bg-slate-50'"
+                            class="p-4 rounded-2xl cursor-pointer transition-all flex items-center group">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-aila-teal font-black text-xl group-hover:bg-white" x-text="contact.email[0].toUpperCase()"></div>
+                            <div class="ml-4 flex-1 truncate">
+                                <span class="font-bold text-slate-800 text-sm block truncate" x-text="contact.email"></span>
+                                <span class="text-[10px] text-green-500 font-bold uppercase">Ativo</span>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="contacts.length === 0">
+                        <div class="p-8 text-center text-slate-300 text-sm italic">Sua lista está vazia. Adicione um e-mail acima!</div>
+                    </template>
+                </div>
+                
+                <div class="p-4 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-400 font-bold truncate uppercase tracking-tighter" x-text="'Logado: ' + userEmail"></div>
+            </aside>
+
+            <!-- CHAT AREA -->
+            <main class="flex-1 flex flex-col bg-white relative">
+                <template x-if="activeChat">
+                    <div class="flex flex-col h-full">
+                        <!-- Header Chat -->
+                        <header class="h-20 border-b border-slate-100 flex items-center px-8 bg-white/80 backdrop-blur-md">
+                            <div class="w-10 h-10 rounded-xl bg-aila-teal text-white flex items-center justify-center font-bold mr-4 shadow-lg shadow-teal-100" x-text="activeChat.email[0].toUpperCase()"></div>
+                            <div>
+                                <h2 class="font-black text-slate-800 text-sm" x-text="activeChat.email"></h2>
+                                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Chat Direto</span>
+                            </div>
+                        </header>
+
+                        <!-- Mensagens -->
+                        <div class="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/20" id="chat-scroller">
+                            <template x-for="(msg, index) in messages" :key="index">
+                                <div :class="msg.sender === userUid ? 'flex justify-end' : 'flex justify-start'" class="msg-enter">
+                                    <div :class="msg.sender === userUid ? 'bg-aila-teal text-white rounded-2xl rounded-tr-none shadow-md' : 'bg-white border border-slate-100 text-slate-800 rounded-2xl rounded-tl-none shadow-sm'" 
+                                        class="max-w-[75%] p-4">
+                                        <p class="text-sm leading-relaxed" x-text="msg.text"></p>
+                                        <p class="text-[9px] mt-2 opacity-50 text-right font-bold uppercase" x-text="msg.time"></p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Rodapé Input -->
+                        <footer class="p-6 bg-white border-t border-slate-100">
+                            <form @submit.prevent="sendMessage" class="flex gap-4">
+                                <input type="text" x-model="newMessage" placeholder="Escreva uma mensagem..." 
+                                    class="flex-1 bg-slate-100 border-none rounded-2xl px-6 py-4 outline-none text-sm focus:ring-2 ring-teal-500/10">
+                                <button type="submit" class="bg-aila-teal text-white w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-all">
+                                    <svg class="w-6 h-6 rotate-90" fill="currentColor" viewBox="0 0 20 20"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"></path></svg>
+                                </button>
+                            </form>
+                        </footer>
+                    </div>
+                </template>
+
+                <!-- Estado Vazio -->
+                <template x-if="!activeChat">
+                    <div class="flex-1 flex flex-col items-center justify-center text-center p-12 opacity-30">
+                        <div class="w-32 h-32 bg-slate-50 rounded-full flex items-center justify-center mb-6">
+                            <svg class="w-16 h-16 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-black text-slate-800">Seu lugar seguro</h3>
+                        <p class="text-slate-400 text-sm mt-2">Selecione uma conversa ou adicione um novo amigo.</p>
+                    </div>
+                </template>
+            </main>
+        </div>
+    </template>
+</div>
+
+<script>
+    function ailaApp() {
+        return {
+            isLoggedIn: false,
+            loading: false,
+            authMode: 'login',
+            email: '',
+            password: '',
+            userUid: null,
+            userEmail: '',
+            searchEmail: '',
+            newMessage: '',
+            activeChat: null,
+            contacts: [],
+            messages: [],
+            db: null,
+            auth: null,
+
+            setup() {
+                const firebaseConfig = {
+                    apiKey: "AIzaSyBzK3M6qgb7dfAD0my7c5Ut6vWPCJlHRZ4",
+                    authDomain: "ailafire.firebaseapp.com",
+                    projectId: "ailafire",
+                    storageBucket: "ailafire.firebasestorage.app",
+                    messagingSenderId: "266928829717",
+                    appId: "1:266928829717:web:bfad646775dc4f36a9251c",
+                    databaseURL: "https://ailafire-default-rtdb.firebaseio.com"
+                };
+
+                firebase.initializeApp(firebaseConfig);
+                this.db = firebase.database();
+                this.auth = firebase.auth();
+
+                this.auth.onAuthStateChanged((user) => {
+                    if (user) {
+                        this.isLoggedIn = true;
+                        this.userUid = user.uid;
+                        this.userEmail = user.email;
+                        this.loadMyContacts();
+                    } else {
+                        this.isLoggedIn = false;
+                    }
+                    this.loading = false;
+                });
+            },
+
+            async handleAuth() {
+                if (!this.email || !this.password) return alert("Preencha todos os campos!");
+                this.loading = true;
+
+                try {
+                    if (this.authMode === 'login') {
+                        await this.auth.signInWithEmailAndPassword(this.email, this.password);
+                    } else {
+                        const res = await this.auth.createUserWithEmailAndPassword(this.email, this.password);
+                        // Ao cadastrar, salva o e-mail no diretório global para outros te acharem
+                        const safeEmail = this.email.toLowerCase().replace(/\./g, ',');
+                        await this.db.ref('directory/' + safeEmail).set({
+                            uid: res.user.uid,
+                            email: this.email
+                        });
+                        alert("Conta criada com sucesso!");
+                    }
+                } catch (e) {
+                    alert("Erro: " + e.message);
+                } finally {
+                    this.loading = false;
+                }
+            },
+
+            async addContact() {
+                const target = this.searchEmail.trim().toLowerCase();
+                if (!target || target === this.userEmail.toLowerCase()) return;
+
+                this.loading = true;
+                const safeEmail = target.replace(/\./g, ',');
+                
+                try {
+                    const snap = await this.db.ref('directory/' + safeEmail).once('value');
+                    if (snap.exists()) {
+                        const friend = snap.val();
+                        // Salva o contato na sua lista pessoal
+                        await this.db.ref('users/' + this.userUid + '/contacts/' + friend.uid).set(friend);
+                        this.searchEmail = '';
+                    } else {
+                        alert("Este usuário não foi encontrado no sistema Aila!");
+                    }
+                } catch (e) {
+                    alert("Erro ao buscar contato.");
+                } finally {
+                    this.loading = false;
+                }
+            },
+
+            loadMyContacts() {
+                this.db.ref('users/' + this.userUid + '/contacts').on('value', (snap) => {
+                    const data = snap.val();
+                    this.contacts = data ? Object.values(data) : [];
+                });
+            },
+
+            selectChat(contact) {
+                this.activeChat = contact;
+                this.loadMessages();
+            },
+
+            sendMessage() {
+                if (!this.newMessage.trim() || !this.activeChat) return;
+
+                // ID da sala único cruzando os dois UIDs (ordem alfabética para ser o mesmo para ambos)
+                const chatId = [this.userUid, this.activeChat.uid].sort().join('_');
+                
+                const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                
+                this.db.ref('messages/' + chatId).push({
+                    text: this.newMessage,
+                    sender: this.userUid,
+                    time: time,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                });
+                
+                this.newMessage = '';
+            },
+
+            loadMessages() {
+                const chatId = [this.userUid, this.activeChat.uid].sort().join('_');
+                this.db.ref('messages/' + chatId).on('value', (snap) => {
+                    const data = snap.val();
+                    this.messages = data ? Object.values(data) : [];
+                    this.scrollDown();
+                });
+            },
+
+            scrollDown() {
+                setTimeout(() => {
+                    const el = document.getElementById('chat-scroller');
+                    if (el) el.scrollTop = el.scrollHeight;
+                }, 100);
+            },
+
+            logout() {
+                this.auth.signOut();
+                this.activeChat = null;
+                this.contacts = [];
+            }
+        }
+    }
+</script>
+
+</body>
+</html>
